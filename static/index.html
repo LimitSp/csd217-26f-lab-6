@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Stock Info - Custom-Event Demo (Lit-HTML)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 2rem;
+    }
+  </style>
+  <script type="module">
+
+    import './components/stock-dashboard.js';
+
+    let updating = false;
+    let refreshRate = (await tryFetchData('/refreshRate'))?.refreshRate;
+    let stocks = await tryFetchData('/data');
+    let prices = await tryFetchData('/prices'); // the starting price for each symbol (<stock-dashboard> keeps them up to date)
+
+    async function tryFetchData(path, options = {}) {
+      try {
+        let response = await fetch(path, options);
+        if (response.ok) {
+          return await response.json();
+        } else {
+          throw new Error("Could not find the data");
+        }
+      } catch (err) {
+        console.log(err);
+      }
+    }
+
+    function showInputError(message) {
+      const errorSpot = document.getElementById('input-errors');
+      errorSpot.textContent = message;
+      setTimeout(() => {
+        errorSpot.textContent = ''
+      }, 1000);
+    }
+
+    // TODO: Replace this hand-written validation with the Zod schema per lab instructions
+    async function validateInput(changeEvent) {
+      const updatedValue = +(changeEvent.target.value);
+      const min = 50;
+      const max = 5000;
+      if (!isNaN(updatedValue)
+        && updatedValue <= max
+        && updatedValue >= min
+      ) {
+        const data = await tryFetchData('/refreshRate', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshRate: updatedValue })
+        });
+        if (data) {
+          refreshRate = data.refreshRate;
+        }
+      } else {
+        showInputError(`Sorry, must be a number between ${min} and ${max}`);
+        changeEvent.stopPropagation();
+      }
+    }
+
+    async function resetRefreshRate() {
+      const data = await tryFetchData('/refreshRate', { method: 'DELETE' });
+      if (data) {
+        refreshRate = data.refreshRate;
+        refreshRateEl.value = refreshRate;
+      }
+    }
+
+    const dashboardEl = document.createElement('stock-dashboard');
+    dashboardEl.stocks = stocks;
+    dashboardEl.prices = prices;
+    document.querySelector('main').appendChild(dashboardEl);
+
+    let updateEvents;
+    function toggleUpdates() {
+      const toggleBtn = document.getElementById("update-toggle");
+
+      updating = !updating;
+
+      if (updating) {
+        toggleBtn.textContent = "TOGGLE UPDATES 🟢";
+        updateEvents = new EventSource('/prices/stream');
+        updateEvents.addEventListener('price-update', (sse) => {
+          const updates = JSON.parse(sse.data);
+          for (const payload of updates) {
+            const e = new CustomEvent('stock-update', { detail: payload });
+            document.dispatchEvent(e);
+          }
+        });
+      } else {
+        toggleBtn.textContent = "TOGGLE UPDATES 🔴";
+        updateEvents.close();
+      }
+    }
+
+    document.getElementById("update-toggle").addEventListener('click', toggleUpdates);
+    document.getElementById("reset-refresh-rate").addEventListener('click', resetRefreshRate);
+    const refreshRateEl = document.querySelector('#refresh-rate');
+    refreshRateEl.value = refreshRate;
+    refreshRateEl.addEventListener('change', validateInput);
+
+  </script>
+</head>
+
+<body>
+  <h1>Stock Info - Custom Event Demo</h1>
+  <button id="update-toggle">TOGGLE UPDATES 🔴</button>
+  <label for="refresh-rate">Refresh Rate ( in ms )</label>
+  <input id="refresh-rate" value="1000">
+  <button id="reset-refresh-rate">Reset</button>
+  <p id="input-errors"></p>
+  <main></main>
+</body>
+
+</html>

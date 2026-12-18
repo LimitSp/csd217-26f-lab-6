@@ -10,9 +10,17 @@
       margin: 2rem;
     }
   </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "zod": "https://cdn.jsdelivr.net/npm/zod@4.6.7/+esm"
+      }
+    }
+  </script>
   <script type="module">
 
     import './components/stock-dashboard.js';
+    import { refreshRateSchema } from './schemas.js';
 
     let updating = false;
     let refreshRate = (await tryFetchData('/refreshRate'))?.refreshRate;
@@ -40,25 +48,22 @@
       }, 1000);
     }
 
-    // TODO: Replace this hand-written validation with the Zod schema per lab instructions
     async function validateInput(changeEvent) {
-      const updatedValue = +(changeEvent.target.value);
-      const min = 50;
-      const max = 5000;
-      if (!isNaN(updatedValue)
-        && updatedValue <= max
-        && updatedValue >= min
-      ) {
+      const result = refreshRateSchema.safeParse({
+        refreshRate: changeEvent.target.value
+      });
+
+      if (result.success) {
         const data = await tryFetchData('/refreshRate', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshRate: updatedValue })
+          body: JSON.stringify(result.data)
         });
         if (data) {
           refreshRate = data.refreshRate;
         }
       } else {
-        showInputError(`Sorry, must be a number between ${min} and ${max}`);
+        showInputError(result.error.issues[0].message);
         changeEvent.stopPropagation();
       }
     }

@@ -1,13 +1,13 @@
 import express from 'express';
+import { z } from 'zod';
 import { delay } from './util.js';
 import {stocks} from './data/data.js';
 import { getPriceSnapshot } from './data/prices.js';
+import { refreshRateSchema } from './static/schemas.js';
 
 const app = express();
 const port = 8080;
 const DEFAULT_REFRESH_RATE = 1000;
-const MIN_REFRESH_RATE = 50;
-const MAX_REFRESH_RATE = 5000;
 
 app.use(express.static('static'));
 app.use(express.json());
@@ -18,21 +18,16 @@ app.get('/refreshRate', (req, res) => {
     res.status(200).json({ refreshRate });
 });
 
-// TODO: Replace this hand-written validation with the Zod schema per lab instructions
 app.put('/refreshRate', (req, res) => {
-    const newRate = req.body?.refreshRate;
-    const parsedRate = Number(newRate);
-    if (newRate === undefined
-        || newRate === null
-        || (typeof newRate === 'string' && newRate.trim() === '')
-        || isNaN(parsedRate)
-        || parsedRate < MIN_REFRESH_RATE
-        || parsedRate > MAX_REFRESH_RATE
-    ) {
-        res.status(400).json({ error: "Invalid request body" });
+    const result = refreshRateSchema.safeParse(req.body);
+    if (!result.success) {
+        res.status(400).json({
+            error: 'Invalid request body',
+            details: z.flattenError(result.error).fieldErrors
+        });
         return;
     }
-    refreshRate = parsedRate;
+    refreshRate = result.data.refreshRate;
     res.status(200).json({ refreshRate });
 });
 
